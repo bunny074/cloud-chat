@@ -113,7 +113,7 @@ function openChat(i){cur=D.chats.find(x=>x.id==i);cur.un=0;save();$("chat").styl
 function closeChat(){$("chat").style.display="none";cur=null;draw()}
 function tg(id){const e=$(id);e.style.display=e.style.display==="flex"?"none":"flex"}
 function ins(e){$("inp").value+=e}
-function rm(){if(!cur)return;$("msgs").innerHTML=cur.msgs.map(m=>`<div class="m ${m.me?"me":""}" onclick="mo('${m.id}')">${m.rp?`<div class="rp">${esc(m.rp)}</div>`:""}${m.del?`<i>🚫</i>`:esc(m.t)}${m.img&&!m.del?`<br><img src="${m.img}" style="max-width:100%;border-radius:12px">`:""}${m.au&&!m.del?`<br><audio controls src="${m.au}" onclick="event.stopPropagation()"></audio>`:""}${m.re?" "+m.re:""}<small>${new Date(m.ts).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}${m.ed?" ✎":""}${m.me?" "+["✓","✓✓","✓✓"][m.st||0]:""}</small></div>`).join("");$("msgs").scrollTop=1e9}
+function rm(){if(!cur)return;$("msgs").innerHTML=cur.msgs.map(m=>`<div class="m ${m.me?"me":""}" onclick="mo('${m.id}')">${m.rp?`<div class="rp">${esc(m.rp)}</div>`:""}${m.del?`<i>🚫</i>`:esc(m.t)}${m.img&&!m.del?`<br><img src="${m.img}" style="max-width:100%;border-radius:12px">`:""}${m.au&&!m.del?`<br><audio controls src="${m.au}" onclick="event.stopPropagation()"></audio>`:""}${m.re?" "+m.re:""}<small>${new Date(m.ts).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}${m.ed?" ✎":""}${m.me?` <span style="${m.st===2?"color:#1da1f2;font-weight:700":""}">${["✓","✓✓","✓✓"][m.st||0]}</span>`:""}</small></div>`).join("");$("msgs").scrollTop=1e9}
 function mo(id){const m=cur.msgs.find(x=>x.id==id);if(m.del)return;
  const a=prompt(`1 ${tr("reply")}\n2 ${tr("react")}\n`+(m.me?`3 ${tr("edit")}\n4 ${tr("del")}`:""));
  if(a==="1"){rp=m;rpb()}
@@ -175,7 +175,7 @@ const SB_KEY=(window.MINGLE_CFG||{}).key||"",CLOUD=!!window.supabase&&SB_KEY.sta
 let sb=null,uid=null;
 const err=(e,w)=>{if(e){const m=e.message||String(e);alert((w?"["+w+"] ":"")+(/failed to fetch|networkerror|load failed/i.test(m)?"Network failure: the request never reached Supabase. Tap \ud83d\udd0c Test connection.":m));console.error(w,e);return 1}};
 async function toM(m){let img;if(m.kind==="image"&&m.file_path){const{data}=await sb.storage.from("chat-files").createSignedUrl(m.file_path,3600);img=data&&data.signedUrl}
- return{id:m.id,me:m.sender_id===uid,t:m.deleted_at?"":m.kind==="text"?m.body:m.kind==="image"?"🖼️":"📎 "+(m.file_name||""),del:!!m.deleted_at,img,ts:Date.parse(m.created_at),st:1,rp:"",ed:!!m.edited_at}}
+ return{id:m.id,me:m.sender_id===uid,t:m.deleted_at?"":m.kind==="text"?m.body:m.kind==="image"?"🖼️":"📎 "+(m.file_name||""),del:!!m.deleted_at,img,ts:Date.parse(m.created_at),st:m.read_at?2:m.delivered_at?1:0,rp:"",ed:!!m.edited_at}}
 async function load(){
  const{data:cm,error}=await sb.from("conversation_members").select("conversation_id,pinned,archived,conversations(kind,groups(name),conversation_members(user_id,profiles(username,display_name)))").eq("user_id",uid);if(err(error,"DB: load conversations"))return;
  D.chats=await Promise.all(cm.map(async x=>{const c=x.conversations,g=c.kind==="group",o=(c.conversation_members.find(m=>m.user_id!==uid)||{}).profiles||{};
@@ -188,9 +188,10 @@ async function load(){
 async function boot(){const{data:{session}}=await sb.auth.getSession();if(!session){D.user=null;return draw()}
  uid=session.user.id;const{data:p,error}=await sb.from("profiles").select("*").eq("id",uid).single();if(err(error,"DB: read profile (migration applied?)"))return;
  D.user={u:p.username,p:session.user.phone?"+"+session.user.phone:"",name:p.display_name,bio:p.bio};D.mo=[];D.co=[];
- await load();draw();sb.channel("m").on("postgres_changes",{event:"*",schema:"public",table:"messages"},async e=>{const m=e.new,c=D.chats.find(x=>x.id===m.conversation_id);
+ await load();D.chats.forEach(c=>{if(!c.g)rcp("mark_delivered",c.id)});draw();sb.channel("m").on("postgres_changes",{event:"*",schema:"public",table:"messages"},async e=>{const m=e.new,c=D.chats.find(x=>x.id===m.conversation_id);
   if(!c){await load();return draw()}const mm=await toM(m),i=c.msgs.findIndex(x=>x.id===m.id);
-  if(i>=0)c.msgs[i]=mm;else{c.msgs.push(mm);if(!mm.me&&cur!==c)c.un++}if(cur===c)rm();else if(D.tab===0&&!cur)chatsV()}).subscribe()}
+  if(i>=0)c.msgs[i]=mm;else{c.msgs.push(mm);if(!mm.me&&cur!==c)c.un++}if(e.eventType==="INSERT"&&!mm.me&&!c.g){rcp("mark_delivered",c.id);if(cur===c&&document.visibilityState==="visible")rcp("mark_read",c.id)}if(cur===c)rm();else if(D.tab===0&&!cur)chatsV()}).subscribe()}
+const rcp=(f,cid)=>sb.rpc(f,{cid}).then(()=>{},()=>{});
 async function sendCode(){const p=$("ph").value.trim(),u=$("un").value.trim();
  if(!/^\+20(10|11|12|15)\d{8}$/.test(p)||!/^[a-zA-Z0-9_]{3,20}$/.test(u))return alert("+20 1x… / username 3-20");
  const{error}=await sb.auth.signInWithOtp({phone:p,options:{data:{username:u}}});if(!err(error,"Auth: send OTP"))alert(D.lang==="ar"?"تم إرسال الرمز":"Code sent")}
@@ -241,6 +242,8 @@ if(CLOUD){
  newG=async()=>{const n=prompt(tr("newg"));if(!n)return;const us=(prompt("usernames: a,b")||"").split(",").map(s=>s.trim()).filter(Boolean);
   const{data:ps}=await sb.from("profiles").select("id").in("username",us);const{error}=await sb.rpc("create_group",{gname:n,members:(ps||[]).map(p=>p.id)});if(err(error,"RPC: create_group"))return;await load();D.tab=0;draw()};
  momentsV=discoverV=()=>{$("main").innerHTML=`<div class="warn">${D.lang==="ar"?"قيد التطوير: الجداول جاهزة ولم تُربط الواجهة بعد":"Coming soon: tables ready, UI not wired yet"}</div>`};
+ {const oo=openChat;openChat=i=>{oo(i);if(cur&&!cur.g)rcp("mark_read",cur.id)}}
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&cur&&!cur.g){rcp("mark_delivered",cur.id);rcp("mark_read",cur.id)}});
  draw();boot();
 }else{authView0=authView;const o=authView;authView=()=>{o();const a=$("auth");if(a&&D.user===null)a.insertAdjacentHTML("afterbegin",`<div class="warn">${SB_KEY?"Supabase library not loaded":"Backend not configured: set the publishable key in config.js"}</div>`)};draw()}
 {const o2=authView;authView=()=>{o2();const a=$("auth");if(a&&D.user===null)a.insertAdjacentHTML("beforeend",'<button class="btn g" onclick="diag()" style="margin-top:8px">\ud83d\udd0c Test connection</button>')};draw()}
