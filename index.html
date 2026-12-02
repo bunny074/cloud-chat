@@ -217,7 +217,7 @@ async function diag(){
 }
 
 if(CLOUD){
- sb=supabase.createClient(window.MINGLE_CFG.url,SB_KEY);D.user=null;D.chats=[];
+ sb=supabase.createClient(window.MINGLE_CFG.url,SB_KEY);T.ar.demo="متصل بـ Supabase. لا يوجد تشفير من طرف إلى طرف بعد: الرسائل مخزنة على الخادم بدون تشفير E2EE.";T.en.demo="Connected to Supabase. No end-to-end encryption yet: messages are stored on the server without E2EE.";D.user=null;D.chats=[];
  save=()=>{try{localStorage.setItem("mg",JSON.stringify({lang:D.lang,dark:D.dark,pv:D.pv}))}catch(e){}
   if(uid&&D.user)sb.from("profiles").update({display_name:D.user.name||null,bio:D.user.bio||null,show_last_seen:!!D.pv.seen,show_online:!!D.pv.online}).eq("id",uid).then(()=>{})};
  const oa=authView;authView=()=>{oa();const b=document.querySelector("#auth .btn.g");if(b){b.onclick=sendCode;b.textContent=D.lang==="ar"?"إرسال الرمز":"Send code"}const o=$("ot");if(o)o.placeholder=D.lang==="ar"?"رمز التحقق":"Code";const w=document.querySelector("#auth .warn");if(w)w.remove()};
@@ -235,7 +235,7 @@ if(CLOUD){
  pinC=async i=>{const c=D.chats.find(x=>x.id==i);c.pin=+!c.pin;await sb.from("conversation_members").update({pinned:!!c.pin}).eq("conversation_id",i).eq("user_id",uid);chatsV()};
  arcC=async i=>{const c=D.chats.find(x=>x.id==i);c.arch=+!c.arch;await sb.from("conversation_members").update({archived:!!c.arch}).eq("conversation_id",i).eq("user_id",uid);chatsV()};
  friendsV=()=>{$("main").innerHTML=`<input class="in" id="fq" placeholder="@username"><button class="btn" onclick="addF()">${tr("add")}</button><h2>${tr("reqs")}</h2>`+(D.rq.map((r,i)=>`<div class="row"><div class="av">${r.e}</div><div class="grow">${esc(r.n)}</div><button class="btn" onclick="resp(${i},true)">${tr("acc")}</button><button class="btn g" onclick="resp(${i},false)">${tr("rej")}</button></div>`).join("")||`<div class="sub">${tr("none")}</div>`)+`<h2>${tr("friends")}</h2>`+(D.fr.map((f,i)=>`<div class="row" onclick="dm(${i})"><div class="av">${f.e}</div><div class="grow">${esc(f.n)}</div></div>`).join("")||`<div class="sub">${tr("none")}</div>`)+`<br><button class="btn g" onclick="newG()">👥 ${tr("newg")}</button>`};
- addF=async()=>{const u=$("fq").value.trim();if(!u)return;const{error}=await sb.rpc("request_friend",{uname:u});if(!err(error,"RPC: request_friend"))alert("✓")};
+ addF=async()=>{const u=$("fq").value.trim().replace(/^@+/,"");if(!u)return;const{error}=await sb.rpc("request_friend",{uname:u});if(!err(error,"RPC: request_friend"))alert("✓")};
  window.resp=async(i,a)=>{const{error}=await sb.rpc("respond_friend",{rid:D.rq[i].id,accept:a});if(err(error,"RPC: respond_friend"))return;await load();friendsV()};
  dm=async i=>{const{data,error}=await sb.rpc("start_direct_chat",{other:D.fr[i].id});if(err(error,"RPC: start_direct_chat"))return;await load();openChat(data)};
  newG=async()=>{const n=prompt(tr("newg"));if(!n)return;const us=(prompt("usernames: a,b")||"").split(",").map(s=>s.trim()).filter(Boolean);
