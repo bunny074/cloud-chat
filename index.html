@@ -78,6 +78,12 @@ h1{font-size:22px;margin:4px 0 10px}h2{font-size:16px;margin:16px 0 6px}
 .sc-v video{width:100%;height:100%;object-fit:cover}.sc-f{position:absolute;inset:14%;border:3px solid #fff8;border-radius:18px}
 .sc-st{text-align:center;min-height:2.6em;font-size:14px;color:#cfc8ff}.sc-b{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:6px 0}
 #sc .card{background:#1e1b2e;color:#eeebff;max-width:420px;margin:8px auto}#sc label.sm{display:inline-block;padding:9px 16px;cursor:pointer}#sc .sm:not(.f){color:#d9ccff;border-color:#d9ccff}
+.rw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 4px;border-bottom:1px solid var(--ln)}.rw.cl{cursor:pointer}.rw .gr b{font-weight:600;font-size:16px}
+.rw small{display:block;color:var(--mu);font-size:12.5px;margin-top:3px;line-height:1.5;white-space:normal}.rw.off{opacity:.55}.rw.col{flex-direction:column;align-items:flex-start}
+.bdg{font-size:11px;background:var(--ln);padding:3px 8px;border-radius:10px;color:var(--mu);flex:none}.rh{font-size:12px;color:var(--mu);padding:18px 4px 6px}.ck{color:var(--ac);font-size:20px}
+.tgl{position:relative;width:46px;height:28px;flex:none}.tgl input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer;z-index:1}
+.tgl i{position:absolute;inset:0;border-radius:14px;background:var(--ln);transition:background .2s}.tgl i:after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003}
+.tgl input:checked+i{background:var(--grad)}.tgl input:checked+i:after{inset-inline-start:21px}
 </style>
 <script>
 /* QR encoder: Kazuhiko Arase QRCode (MIT license, http://www.opensource.org/licenses/mit-license.php) */
@@ -1305,6 +1311,11 @@ scanT:"Real scanning needs the device camera and the phone app. This is a previe
 const PR={};
 const D={chats:[],friends:[],reqs:[],sent:[],posts:[],comm:[],found:[],sugg:[],stories:[],chn:[],off:[],mini:[]};
 const T=(a,e)=>lang==="ar"?a:e,gv=id=>{const n=document.getElementById(id);return n?n.value:null};
+const PF=(()=>{try{return JSON.parse(localStorage.getItem("soul.pf")||"{}")}catch(e){return {}}})(),svPF=()=>{try{localStorage.setItem("soul.pf",JSON.stringify(PF))}catch(e){}};
+const inDnd=()=>{if(!PF.dnd)return false;const m=x=>{const a=(x||"").split(":");return (+a[0])*60+(+a[1]||0)},n=new Date(),c=n.getHours()*60+n.getMinutes(),f=m(PF.dndFrom||"22:00"),t=m(PF.dndTo||"07:00");return f<=t?c>=f&&c<t:c>=f||c<t};
+function askNotif(){if(!window.Notification){PF.notif=0;svPF();toast(T("الإشعارات غير مدعومة في هذا المتصفح","Notifications aren’t supported in this browser"));return}
+ Notification.requestPermission().then(p=>{if(p!=="granted"){PF.notif=0;svPF();toast(T("تم رفض إذن الإشعارات","Notification permission was denied"))}render()})}
+function notifyMsg(r){if(!PF.notif||inDnd()||!document.hidden||!window.Notification||Notification.permission!=="granted")return;const c=D.chats.find(x=>x.id===r.conversation_id);try{new Notification(c?cn(c):"SOUL CHAT",{body:r.body||""})}catch(e){}}
 // ===== Supabase layer =====
 let UID="",EMAIL="",rt=[],sdt;
 const fire=q=>q.then(()=>{},()=>{}),hh=iso=>{const d=new Date(iso);return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
@@ -1357,7 +1368,7 @@ function subRT(){if(rt.length||!sb)return;
  rt.push(sb.channel("soul-live")
  .on("postgres_changes",{event:"*",schema:"public",table:"messages"},async p=>{const r=p.new;if(!r||!r.id)return;const c=D.chats.find(x=>x.id===r.conversation_id);
   if(p.eventType==="INSERT"){await prof([r.sender_id]);if(c&&c.full&&!c.m.some(x=>x.id===r.id))c.m.push(mapMsg(r));
-   if(r.sender_id!==UID){fire(sb.rpc("mark_delivered"));if(st.chat===r.conversation_id)fire(sb.rpc("mark_read",{cid:r.conversation_id}))}}
+   if(r.sender_id!==UID){notifyMsg(r);fire(sb.rpc("mark_delivered"));if(st.chat===r.conversation_id)fire(sb.rpc("mark_read",{cid:r.conversation_id}))}}
   else if(c&&c.full){const m=c.m.find(x=>x.id===r.id);if(m)Object.assign(m,mapMsg(r))}
   try{await loadChats()}catch(e){}render()})
  .on("postgres_changes",{event:"*",schema:"public",table:"friendships"},async()=>{try{await loadFriends()}catch(e){}render()})
@@ -1463,7 +1474,7 @@ ${st.auth==="up"?`<input id="un" dir="ltr" placeholder="${t("user")}" autocomple
 const TABS=[["chats","💬","SOUL Chats"],["friends","👥","SOUL Friends"],["moments","✨","SOUL Moments"],["discover","🧭","SOUL Discover"],["me","🙂","SOUL ID"]];
 function shell(){return `<div class="app"><header class="top"><b class="brand">SOUL CHAT</b><span class="pv">${T("متصل بـ Supabase","Connected to Supabase")}</span></header>${st.toast?`<div class="warn" style="margin:6px 14px">${esc(st.toast)}</div>`:""}<div class="mid"><main>${st.chat!==null?chatV():page()}</main><nav>${TABS.map(x=>`<button class="${st.tab===x[0]?"on":""}" data-a="tab" data-v="${x[0]}"><span>${x[1]}</span>${t(x[0])}</button>`).join("")}</nav></div></div>`}
 function page(){return {chats:chatsP,friends:friendsP,moments:momP,discover:discP,me:meP}[st.tab]()}
-function chatsP(){const q=st.q.toLowerCase();const l=D.chats.filter(c=>(cn(c)+" "+tx(last(c).t)).toLowerCase().includes(q));
+function chatsP(){const q=st.q.toLowerCase();const l=D.chats.filter(c=>(cn(c)+" "+tx(last(c).t)).toLowerCase().includes(q));if(PF.sort==="u")l.sort((a,b)=>(b.u>0)-(a.u>0));
 return `<h1>SOUL Chats</h1><button class="sm f" data-a="b_nc" style="margin-bottom:8px">＋ ${T("محادثة / مجموعة جديدة","New chat / group")}</button><input id="q" data-i="q" placeholder="${t("search")}" value="${esc(st.q)}">`+(l.map(c=>`<div class="it" data-a="open" data-v="${c.id}">${av(c)}<div class="gr"><b>${esc(cn(c))}</b><small>${esc(tx(last(c).t))}</small></div>${c.u?`<span class="bd">${c.u}</span>`:""}</div>`).join("")||`<p class="note">${t("none")}</p>`)}
 function chatV(){const c=D.chats.find(x=>x.id===st.chat);if(!c){st.chat=null;return page()}return `<div class="ch"><div class="hd"><button class="ic bk" data-a="back">‹</button>${av(c)}<b>${esc(cn(c))}</b></div><div class="msgs">${c.m.map(m=>`<div class="b ${m.f==="me"?"me":"th"}">${c.g&&m.f!=="me"?`<span class="nm">${esc(nm(m.f))}</span>`:""}${esc(tx(m.t))}<i>${m.h}${m.f==="me"&&m.s?" "+m.s:""}</i></div>`).join("")}</div><div class="in"><input id="mt" data-e="send" placeholder="${t("type")}"><button class="go" data-a="send">➤</button></div></div>`}
 const urow=(id,btn)=>`<div class="it">${avp(id)}<div class="gr"><b>${esc((D.vp[id]&&D.vp[id].display_name)||nm(id))}</b><small dir="ltr">@${esc(PR[id]?PR[id].username:"")}${D.vp[id]&&D.vp[id].status_text?" · "+esc(D.vp[id].status_text):""}</small></div>${btn}</div>`;
@@ -1481,19 +1492,41 @@ function discP(){return `<h1>SOUL Discover</h1><h2>${t("tools")}</h2>${[["studio
 function meP(){if(st.set)return setSub();
  const a=D.per.find(p=>p.is_active)||D.per[0],nx=(PR[UID]&&(PR[UID].display_name||PR[UID].username))||user;
  return `<h1>${T("الإعدادات","Settings")}</h1><div class="pr"><div class="av pa" data-a="set" data-v="multi">${a&&a.avatar_emoji?a.avatar_emoji:esc(nx[0].toUpperCase())}<span class="ed">✎</span></div><div class="gr"><b style="font-size:18px">${esc(nx)}</b><small dir="ltr">@${esc(user)}</small></div><button class="sm" data-a="set" data-v="acct">${T("إدارة","Manage")}</button></div>`
- +SET.map(r=>`<div class="sr" data-a="set" data-v="${r[0]}"><span class="si">${r[1]}</span><span class="gr">${T(r[3],r[2])}${r[0]==="acct"&&EMAIL?`<small dir="ltr">${esc(EMAIL)}</small>`:""}</span><span class="chv">›</span></div>`).join("")
+ +SET.map(r=>r[0]==="-"?`<div style="height:12px"></div>`:`<div class="sr" data-a="set" data-v="${r[0]}"><span class="si">${r[1]}</span><span class="gr">${T(r[3],r[2])}${r[0]==="acct"&&EMAIL?`<small dir="ltr">${esc(EMAIL)}</small>`:""}</span><span class="chv">›</span></div>`).join("")
  +`<div class="sr" data-a="mod" data-v="qr"><span class="si">▦</span><span class="gr">SOUL QR code</span><span class="chv">›</span></div><div class="sr" data-a="mod" data-v="scan"><span class="si">📷</span><span class="gr">SOUL SCAN</span><span class="chv">›</span></div><p><button class="sm" data-a="out">${t("out")}</button></p>`}
-const SET=[["acct","👤","SOUL ID","حساب SOUL ID"],["multi","🎭","SOUL Multi-Profile","الملفات المتعددة"],["priv","🔒","Privacy & Security","الخصوصية والأمان"],["fr","🧑","Friends","الأصدقاء"],["notif","🔔","Notifications","الإشعارات"],["chat","💬","Chats","المحادثات"],["bk","☁️","Backup","النسخ الاحتياطي"],["data","🗄️","Data & Storage","البيانات والتخزين"],["disp","🌓","Display","العرض"],["theme","🎨","Theme","الثيم"],["stk","😊","Stickers (SOUL Studio)","الملصقات (SOUL Studio)"]];
-function setSub(){const k=st.set,r=SET.find(x=>x[0]===k),nt=x=>`<p class="note">${x}</p>`,soon=nt(T("قريبًا: هذه الميزة لم تُبنَ بعد، ولا توجد إعدادات وهمية هنا.","Coming soon: this feature isn’t built yet, so there are no fake settings here."));let b="";
- if(k==="acct")b=`<div class="card"><small class="note">Email</small><div dir="ltr">${esc(EMAIL||"—")}</div><small class="note">${t("user")}</small><div dir="ltr">@${esc(user)}</div></div><input id="dnm" placeholder="${T("الاسم المعروض","Display name")}" value="${esc((PR[UID]&&PR[UID].display_name)||"")}"><button class="pb" data-a="b_dn">${T("حفظ","Save")}</button>`+nt(T("هذا حساب SOUL ID واحد، وكل ملفاتك المتعددة تابعة له.","This is your single SOUL ID; all your profiles belong to it."))+`<p><button class="sm" data-a="out">${t("out")}</button></p>`;
- else if(k==="multi")b=perUI();
- else if(k==="priv")b=nt(T("من يرى كل ملف شخصي يتحدد من SOUL Multi-Profile، وتحميه قاعدة البيانات نفسها (RLS): الملف الخاص لا يراه غيرك. باقي خيارات الخصوصية قريبًا.","Who can see each profile is set in SOUL Multi-Profile and enforced by the database (RLS): a private profile is visible only to you. Other privacy options are coming soon."))+`<button class="pb" data-a="set" data-v="multi">SOUL Multi-Profile</button>`;
- else if(k==="fr")b=`<div class="card"><b>${D.friends.length}</b> ${T("صديق","friends")} · <b>${D.reqs.length}</b> ${T("طلب","requests")}</div><button class="pb" data-a="tab" data-v="friends">${T("فتح الأصدقاء","Open Friends")}</button>`;
- else if(k==="bk")b=nt(T("محادثاتك ولحظاتك محفوظة تلقائيًا في قاعدة بيانات مشروعك على Supabase. تصدير نسخة احتياطية قريبًا.","Your chats and moments are stored automatically in your Supabase project. Exporting a backup is coming soon."));
- else if(k==="data")b=nt(T("الحساب والرسائل والمنشورات في Supabase. هذا الجهاز يحفظ اللغة والثيم فقط.","Your account, messages and posts are in Supabase. This device only keeps language and theme."))+`<button class="sm" data-a="b_clr">${T("مسح إعدادات هذا الجهاز","Clear this device’s settings")}</button>`;
- else if(k==="disp")b=`<div class="row">${t("lang")}<span class="seg"><button class="${lang==="ar"?"on":""}" data-a="setl" data-v="ar">عربي</button><button class="${lang==="en"?"on":""}" data-a="setl" data-v="en">EN</button></span></div><div class="row">${t("dark")}<input type="checkbox" style="width:auto" ${isDark()?"checked":""} data-a="theme"></div>`;
- else if(k==="theme")b=nt(T("اختر تدرج فقاعاتك وألوان التطبيق.","Pick your bubble and app gradient."))+`<div class="sw">${GR.map((x,i)=>`<button style="background:${x};${i===sw?"border-color:var(--tx)":""}" data-a="sw" data-v="${i}"></button>`).join("")}</div><div class="b me">SOUL CHAT</div>`;
- else b=soon;
+const SET=[["acct","👤","My info","معلومات حسابي"],["multi","🎭","SOUL Multi-Profile","الملفات المتعددة"],["priv","🔒","Privacy & Security","الخصوصية والأمان"],["fr","🧑","Friends","الأصدقاء"],["notif","🔔","Notifications","الإشعارات"],["chat","💬","Chats","المحادثات"],["bk","☁️","Backup","النسخ الاحتياطي"],["data","🗄️","Data & Storage","البيانات والتخزين"],["disp","🌓","Display","العرض"],["theme","🎨","Theme","الثيم"],["stk","😊","Stickers (SOUL Studio)","الملصقات (SOUL Studio)"],["call","📞","Calls","المكالمات"],["lang","🌐","Language","اللغة"],["lab","🧪","Lab","المختبر"],["oth","⋯","Other","أخرى"],["-"],["ann","📢","Announcements","الإعلانات"],["guide","📖","SOUL CHAT guide","دليل SOUL CHAT"],["help","🎧","Help & policies","المساعدة والسياسات"]];
+const Q=(a,e)=>["soon",T(a,e)];
+function rowsHTML(rs){return rs.map(r=>{const t=r[0],a=r[1],b=r[2],c=r[3],d=r[4],sub=b?`<small>${b}</small>`:"";
+ if(t==="h")return `<div class="rh">${a}</div>`;
+ if(t==="val")return `<div class="rw"><div class="gr"><b>${a}</b><small dir="auto">${esc(b)}</small></div></div>`;
+ if(t==="go")return `<div class="rw cl" data-a="${c}" data-v="${d||""}"><div class="gr"><b>${a}</b>${sub}</div><span class="chv">›</span></div>`;
+ if(t==="opt")return `<div class="rw cl" data-a="${c}" data-v="${d}"><b>${a}</b>${b?`<span class="ck">✓</span>`:""}</div>`;
+ if(t==="tg")return `<div class="rw"><div class="gr"><b>${a}</b>${sub}</div><label class="tgl"><input type="checkbox" ${PF[c]?"checked":""} data-a="pf" data-v="${c}"><i></i></label></div>`;
+ if(t==="sw")return `<div class="rw"><div class="gr"><b>${a}</b>${sub}</div><label class="tgl"><input type="checkbox" ${c?"checked":""} data-a="${d}"><i></i></label></div>`;
+ if(t==="sel")return `<div class="rw col"><b>${a}</b><span class="seg" style="margin-top:8px">${c.map(o=>`<button class="${(PF[b]||c[0][0])===o[0]?"on":""}" data-a="pfs" data-v="${b}|${o[0]}">${o[1]}</button>`).join("")}</span></div>`;
+ if(t==="time")return `<div class="rw"><b>${a}</b><input type="time" data-pt="${b}" value="${esc(PF[b]||c)}" style="width:auto;margin:0"></div>`;
+ if(t==="soon")return `<div class="rw off"><div class="gr"><b>${a}</b>${sub}</div><span class="bdg">${T("قريبًا","Soon")}</span></div>`;
+ return a}).join("")}
+function setSub(){const k=st.set,r=SET.find(x=>x[0]===k),H=(a,e)=>["h",T(a,e)];let b="";
+ const PG={
+ acct:()=>[["val","Email",EMAIL||"—"],["val",T("معرّف SOUL ID","SOUL ID"),"@"+user],["go",T("رمز QR الخاص بملفي","My profile QR"),"","mod","qr"],["raw",`<div class="rw col"><b>${T("الاسم المعروض","Display name")}</b><input id="dnm" placeholder="${T("الاسم المعروض","Display name")}" value="${esc((PR[UID]&&PR[UID].display_name)||"")}"><button class="pb" data-a="b_dn">${T("حفظ","Save")}</button></div>`],["go",T("تسجيل الخروج","Sign out"),"","out"],H("إعدادات متقدمة","Advanced"),Q("تنبيهات أعياد الميلاد","Birthday alerts"),Q("إدارة الاشتراكات","Manage subscriptions")],
+ priv:()=>[["go","SOUL Multi-Profile",T("اختر من يرى كل ملف شخصي. الملف الخاص لا يراه غيرك (محمي بقاعدة البيانات).","Choose who sees each profile. A private profile is visible only to you (enforced by the database)."),"set","multi"],Q("المستخدمون المحظورون","Blocked users"),Q("التحقق بخطوتين","Two-step verification"),Q("الأجهزة المتصلة","Active sessions")],
+ fr:()=>[["val",T("الأصدقاء","Friends"),D.friends.length+""],["val",T("طلبات الصداقة","Friend requests"),D.reqs.length+""],["go",T("فتح الأصدقاء","Open Friends"),"","tab","friends"],["go",T("إضافة صديق عبر SCAN","Add a friend with SCAN"),"","mod","scan"],["go",T("رمز QR الخاص بي","My QR code"),"","mod","qr"],Q("إضافة الأصدقاء تلقائيًا","Auto-add friends")],
+ notif:()=>[["tg",T("إشعارات الرسائل","Message notifications"),T("تظهر عند وصول رسالة جديدة وأنت خارج الصفحة. يتطلب إذن المتصفح.","Shown when a new message arrives while you’re away from this page. Needs browser permission."),"notif"],["tg",T("عدم الإزعاج","Do not disturb"),T("لا تظهر إشعارات في الساعات المحددة.","No notifications during the chosen hours."),"dnd"],...(PF.dnd?[["time",T("من","From"),"dndFrom","22:00"],["time",T("إلى","To"),"dndTo","07:00"]]:[]),H("قريبًا","Coming soon"),Q("إشعارات الإشارات @","Mention alerts"),Q("إشعارات المنشورات","Post alerts"),Q("إشعارات الردود والتعليقات","Reply & comment alerts"),Q("إشعارات المجموعات الجديدة","New group chat alerts")],
+ chat:()=>[["sel",T("ترتيب المحادثات","Chat order"),"sort",[["t",T("الأحدث","Latest")],["u",T("غير المقروءة أولًا","Unread first")]]],Q("إظهار حالة الكتابة","Show typing status"),Q("إعدادات الانضمام للمجموعات","Group join settings"),Q("إدارة الدردشة المفتوحة","Open chat management"),H("الوسائط","Media"),Q("تشغيل الفيديو تلقائيًا","Auto-play video")],
+ bk:()=>[["val",T("الحفظ","Storage"),T("محادثاتك ولحظاتك محفوظة تلقائيًا في قاعدة بيانات مشروعك على Supabase.","Your chats and moments are saved automatically in your Supabase project.")],Q("نسخ احتياطي تلقائي للمحادثات والوسائط","Auto backup chats & media"),Q("نسخ احتياطي مؤقت","Temporary backup")],
+ data:()=>[["go",T("مسح إعدادات هذا الجهاز","Clear this device’s settings"),T("يمسح اللغة والثيم وتفضيلات الإشعارات المحفوظة هنا فقط.","Clears language, theme and notification preferences stored on this device only."),"b_clr"],H("جودة نقل الوسائط","Media transfer quality"),Q("جودة الصور","Photo quality"),Q("جودة الفيديو","Video quality"),H("التنزيل التلقائي","Auto download"),Q("استخدام بيانات الجوال","Mobile data"),Q("استخدام Wi-Fi","Wi-Fi")],
+ disp:()=>[["go",T("اللغة","Language"),lang==="ar"?"العربية":"English","set","lang"],["sw",T("الوضع الداكن","Dark mode"),"",isDark(),"theme"],["go",T("الثيم","Theme"),"","set","theme"]],
+ lang:()=>[["opt","العربية",lang==="ar","setl","ar"],["opt","English",lang==="en","setl","en"],["val","",T("الإنجليزية والعربية فقط حاليًا. لغات أخرى لاحقًا.","Arabic and English for now. More languages later.")]],
+ theme:()=>[["raw",`<div class="rw col"><b>${T("تدرج الألوان","Color gradient")}</b><div class="sw">${GR.map((x,i)=>`<button style="background:${x};${i===sw?"border-color:var(--tx)":""}" data-a="sw" data-v="${i}"></button>`).join("")}</div><div class="b me">SOUL CHAT</div></div>`]],
+ stk:()=>[Q("متجر الملصقات","Sticker shop"),Q("ملصقاتي","My stickers"),Q("إنشاء ملصقات","Create stickers")],
+ call:()=>[Q("إعدادات المكالمات الصوتية","Voice call settings"),Q("إعدادات المكالمات المرئية","Video call settings"),Q("تسجيل المكالمات","Call recording")],
+ lab:()=>[Q("تجارب SOUL","SOUL experiments")],
+ oth:()=>[H("إعدادات البحث داخل المحادثات","In-chat search"),Q("بحث الغرف","Room search"),Q("عمليات البحث الأخيرة","Recent searches"),Q("البحث بـ #كلمة","#keyword search")],
+ ann:()=>[["val",T("الإصدار","Version"),T("1.0 (نسخة المتصفح)","1.0 (web build)")]],
+ guide:()=>[Q("دليل الاستخدام","User guide")],
+ help:()=>[Q("مركز المساعدة","Help center"),Q("سياسة الخصوصية","Privacy policy"),Q("شروط الاستخدام","Terms of use")]};
+ if(k==="multi")b=perUI();else if(PG[k])b=rowsHTML(PG[k]());
  return `<div class="hd"><button class="ic bk" data-a="set" data-v="">‹</button><b style="font-size:18px">${r?T(r[3],r[2]):""}</b></div>`+b}
 // ===== SOUL QR / SCAN =====
 const qrLink=u=>"soulchat://u/"+u;
@@ -1559,7 +1592,7 @@ function act(a,v,el){if(a.slice(0,2)==="b_"){bAct(a,v,el);return}
  else if(a==="open"){st.chat=v;openChat(v);return}
  else if(a==="back")st.chat=null;
  else if(a==="send"){const x=val("mt");if(x)sendMsg(x);return}
- else if(a==="set")st.set=v||null;else if(a==="ft")st.ft=v;
+ else if(a==="set")st.set=v||null;else if(a==="pf"){PF[v]=el.checked?1:0;svPF();if(v==="notif"&&el.checked)askNotif()}else if(a==="pfs"){const q=v.split("|");PF[q[0]]=q[1];svPF()}else if(a==="ft")st.ft=v;
  else if(a==="acc"){bAcc(v);return}
  else if(a==="dec"){bDec(v);return}
  else if(a==="add"){bAdd(v);return}
@@ -1573,6 +1606,7 @@ function act(a,v,el){if(a.slice(0,2)==="b_"){bAct(a,v,el);return}
 }
 document.addEventListener("click",e=>{const n=e.target.closest("[data-a]");if(!n)return;const a=n.dataset.a;if(a==="keep")return;
  if(a==="x"&&n.classList.contains("mo")&&e.target!==n)return;if(n.tagName==="INPUT"&&n.type==="checkbox"&&e.type!=="click")return;act(a,n.dataset.v,n)});
+document.addEventListener("change",e=>{const k=e.target.dataset.pt;if(k){PF[k]=e.target.value;svPF()}});
 document.addEventListener("input",e=>{const i=e.target.dataset.i;if(i){st[i]=e.target.value;render();if(i==="q2")searchDeb()}});
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset.e){e.preventDefault();act(e.target.dataset.e,e.target.dataset.v,e.target)}});
 (function(){st.splash=false;const sp=document.getElementById("sp");let quick=false;
